@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Barlow', sans-serif;
+  --radius-lg: 3px; --radius-xl: 4px; --radius-2xl: 6px; --radius-3xl: 6px;
+  --color-zinc-700: #3b4a4d; --color-zinc-800: #29363a; --color-zinc-850: #222e31; --color-zinc-900: #192326;
+  --color-orange-400: #f7ca45; --color-orange-500: #f2b705; --color-orange-950: #3d2e00;
+}
+
+@layer base {
+  :root {
+    --sixt-orange: #F2B705;
+    --sixt-orange-hover: #E05300;
+    --sixt-orange-glow: rgba(255, 95, 0, 0.35);
+    --sixt-black: #0c0c0e;
+    --sixt-dark-card: #151518;
+    --sixt-dark-border: #26262b;
+  }
+
+  body {
+    font-family: 'Barlow', sans-serif;
+    background-color: #10181a;
+    color: #f4f4f6;
+    letter-spacing: 0.01em;
+  }
+
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sixt Glow and Accent Utilities */
+.sixt-gradient-orange {
+  background: linear-gradient(135deg, #FF6A00 0%, #EE4D00 100%);
+}
+
+.sixt-glow-orange {
+  box-shadow: 0 0 25px rgba(255, 95, 0, 0.35);
+}
+
+.sixt-glow-orange-sm {
+  box-shadow: 0 0 12px rgba(255, 95, 0, 0.25);
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #111114;
+}
+::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #F2B705;
+}
+
+h1, h2, h3 { font-family: 'Barlow Semi Condensed', sans-serif; text-wrap: balance; }
+[class*="shadow-"] { --tw-shadow: 0 0 #0000; }
+[class*="blur-3xl"] { display: none; }
+.bg-\[\#0c0c0e\], .bg-\[\#121215\] { background-color: #152023; }
+:focus-visible { outline: 2px solid #F2B705; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
