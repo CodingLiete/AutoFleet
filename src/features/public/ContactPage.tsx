@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Button, InputField } from '../../design-system/primitives';
+import { InteractiveMap } from '../../components/InteractiveMap';
 
 export const ContactPage: React.FC = () => {
   const [name, setName] = useState('');
@@ -20,7 +21,7 @@ export const ContactPage: React.FC = () => {
   };
 
   return (
-    <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+    <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-14 space-y-12">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
         <section className="lg:col-span-5 space-y-6">
           <div>
@@ -146,6 +147,8 @@ export const ContactPage: React.FC = () => {
           )}
         </section>
       </div>
+
+      <InteractiveMap />
     </main>
   );
 };

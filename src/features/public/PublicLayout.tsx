@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth, getDefaultRouteForUser } from '../auth/AuthContext';
 import { Button } from '../../design-system/primitives';
+import { ChatbotWidget } from '../../components/ChatbotWidget';
+import { ThemeToggle } from '../../components/ThemeToggle';
 
 export const PublicLayout: React.FC = () => {
   const { user, logout } = useAuth();
@@ -26,7 +28,7 @@ export const PublicLayout: React.FC = () => {
                 Catalogue
               </NavLink>
               <NavLink to="/services" className={navLinkClass}>
-                Services & Chauffeurs
+                Services &amp; Chauffeurs
               </NavLink>
               <NavLink to="/contact" className={navLinkClass}>
                 Contact
@@ -35,6 +37,7 @@ export const PublicLayout: React.FC = () => {
           </div>
 
           <div className="hidden md:flex items-center gap-3">
+            <ThemeToggle />
             {user ? (
               <>
                 <Link to={getDefaultRouteForUser(user)}>
@@ -62,14 +65,17 @@ export const PublicLayout: React.FC = () => {
             )}
           </div>
 
-          <button
-            type="button"
-            aria-label="Ouvrir le menu"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="md:hidden h-9 px-3 text-xs font-medium border border-[#E4E4E7] rounded-[6px]"
-          >
-            {mobileMenuOpen ? 'Fermer' : 'Menu'}
-          </button>
+          <div className="flex md:hidden items-center gap-2">
+            <ThemeToggle />
+            <button
+              type="button"
+              aria-label="Ouvrir le menu"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className="h-9 px-3 text-xs font-medium border border-[#E4E4E7] rounded-[6px]"
+            >
+              {mobileMenuOpen ? 'Fermer' : 'Menu'}
+            </button>
+          </div>
         </div>
 
         {mobileMenuOpen && (
@@ -87,7 +93,7 @@ export const PublicLayout: React.FC = () => {
                 onClick={() => setMobileMenuOpen(false)}
                 className={navLinkClass}
               >
-                Services & Chauffeurs
+                Services &amp; Chauffeurs
               </NavLink>
               <NavLink
                 to="/contact"
@@ -156,11 +162,13 @@ export const PublicLayout: React.FC = () => {
               Conditions de location
             </Link>
             <Link to="/contact" className="hover:text-[#09090B]">
-              Assistance & Agence
+              Assistance &amp; Agence
             </Link>
           </div>
         </div>
       </footer>
+
+      <ChatbotWidget />
     </div>
   );
 };

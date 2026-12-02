@@ -69,3 +69,102 @@ h1, h2, h3 { font-family: 'Barlow Semi Condensed', sans-serif; text-wrap: balanc
 .bg-\[\#0c0c0e\], .bg-\[\#121215\] { background-color: #152023; }
 :focus-visible { outline: 2px solid #F2B705; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Mode sombre global AutoFleet */
+html.dark body {
+  background-color: #09090b;
+  color: #fafafa;
+}
+
+/* Surfaces */
+html.dark .bg-\[\#FAFAFA\] {
+  background-color: #09090b !important;
+}
+
+html.dark .bg-white {
+  background-color: #121215 !important;
+}
+
+html.dark .bg-white\/95 {
+  background-color: rgba(18, 18, 21, 0.92) !important;
+}
+
+html.dark .bg-\[\#F4F4F5\] {
+  background-color: #18181b !important;
+}
+
+html.dark .bg-\[\#09090B\] {
+  background-color: #1e293b !important;
+}
+
+html.dark .bg-\[\#0F4C81\] {
+  background-color: #0284c7 !important;
+}
+
+/* Textes */
+html.dark .text-\[\#09090B\] {
+  color: #fafafa !important;
+}
+
+html.dark .text-\[\#52525B\] {
+  color: #a1a1aa !important;
+}
+
+html.dark .text-\[\#71717A\] {
+  color: #8e8e93 !important;
+}
+
+html.dark .text-\[\#0F4C81\] {
+  color: #38bdf8 !important;
+}
+
+html.dark .hover\:text-\[\#09090B\]:hover {
+  color: #ffffff !important;
+}
+
+html.dark .hover\:bg-\[\#FAFAFA\]:hover,
+html.dark .hover\:bg-\[\#F4F4F5\]:hover {
+  background-color: #18181b !important;
+}
+
+/* Bordures */
+html.dark .border-\[\#E4E4E7\],
+html.dark .divide-\[\#E4E4E7\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #27272a !important;
+}
+
+html.dark .border-\[\#D4D4D8\] {
+  border-color: #3f3f46 !important;
+}
+
+html.dark .focus\:border-\[\#09090B\]:focus {
+  border-color: #38bdf8 !important;
+}
+
+/* Badges de statut */
+html.dark .bg-\[\#ECFDF5\] {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+html.dark .border-\[\#A7F3D0\] {
+  border-color: rgba(16, 185, 129, 0.35) !important;
+}
+html.dark .text-\[\#065F46\] {
+  color: #6ee7b7 !important;
+}
+
+html.dark .bg-\[\#FEF2F2\] {
+  background-color: rgba(239, 68, 68, 0.14) !important;
+}
+html.dark .border-\[\#FECACA\] {
+  border-color: rgba(239, 68, 68, 0.35) !important;
+}
+html.dark .text-\[\#B91C1C\] {
+  color: #fca5a5 !important;
+}
+
+/* Contrôles natifs (datepickers, selects) */
+html.dark input,
+html.dark select,
+html.dark textarea {
+  color-scheme: dark;
+}

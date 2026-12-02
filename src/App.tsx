@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import {
   AuthProvider,
   DriverVerificationStatus,
   ProtectedRoute,
+  useAuth,
 } from './features/auth/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { LoginPage } from './features/auth/LoginPage';
 import { RegisterPage } from './features/auth/RegisterPage';
 import { DriverPendingPage } from './features/auth/DriverPendingPage';
@@ -19,7 +21,7 @@ import { DriverWorkspace, DriverMission } from './features/driver/DriverWorkspac
 import { AdminWorkspace } from './features/admin/AdminWorkspace';
 import { VehiclePayload } from './features/admin/AdminFleetManager';
 import { BookingStatus } from './features/admin/AdminBookingsManager';
-import { DriverApplication } from './features/admin/AdminDriversModeration.tsx';
+import { DriverApplication } from './features/admin/AdminDriversModeration';
 import { resolveVehicleImage } from './services/assetRegistry';
 import { apiRequest } from './services/apiClient';
 
@@ -121,11 +123,91 @@ const INITIAL_VEHICLES: DetailedVehicle[] = [
   },
 ];
 
-export const App: React.FC = () => {
+const AppContent: React.FC = () => {
+  const { user } = useAuth();
   const [vehicles, setVehicles] = useState<DetailedVehicle[]>(INITIAL_VEHICLES);
   const [bookings, setBookings] = useState<ClientBooking[]>([]);
   const [missions, setMissions] = useState<DriverMission[]>([]);
   const [driverApplications, setDriverApplications] = useState<DriverApplication[]>([]);
+
+  const refreshBookings = useCallback(async () => {
+    if (!user) return;
+    try {
+      const endpoint = user.role === 'ADMIN' ? '/api/admin/bookings' : '/api/bookings';
+      const raw = await apiRequest<ClientBooking[] | { bookings?: ClientBooking[] }>(endpoint);
+      const list = Array.isArray(raw) ? raw : raw?.bookings ?? [];
+      setBookings(list);
+    } catch {
+      // Conservation de l'état courant en cas d'erreur réseau transitoire
+    }
+  }, [user]);
+
+  const refreshMissions = useCallback(async () => {
+    if (user?.role !== 'DRIVER') return;
+    try {
+      const list = await apiRequest<DriverMission[]>('/api/driver/missions');
+      if (Array.isArray(list)) {
+        setMissions(list);
+      }
+    } catch {
+      // Conservation de l'état courant
+    }
+  }, [user]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const syncWorkspaceData = async () => {
+      // Chargement éventuel des véhicules personnalisés créés côté serveur
+      try {
+        const rawVehicles = await apiRequest<
+          DetailedVehicle[] | { vehicles?: DetailedVehicle[] }
+        >('/api/vehicles');
+        const serverVehicles = Array.isArray(rawVehicles)
+          ? rawVehicles
+          : rawVehicles?.vehicles ?? [];
+        if (!cancelled && serverVehicles.length > 0) {
+          setVehicles(serverVehicles);
+        }
+      } catch {
+        // Repli sur INITIAL_VEHICLES
+      }
+
+      if (!user) {
+        if (!cancelled) {
+          setBookings([]);
+          setMissions([]);
+          setDriverApplications([]);
+        }
+        return;
+      }
+
+      if (user.role === 'CLIENT') {
+        await refreshBookings();
+      } else if (user.role === 'DRIVER') {
+        await refreshMissions();
+      } else if (user.role === 'ADMIN') {
+        await refreshBookings();
+        try {
+          const rawDrivers = await apiRequest<
+            DriverApplication[] | { drivers?: DriverApplication[] }
+          >('/api/admin/drivers');
+          if (!cancelled) {
+            setDriverApplications(
+              Array.isArray(rawDrivers) ? rawDrivers : rawDrivers?.drivers ?? []
+            );
+          }
+        } catch {
+          // Conservation de l'état courant
+        }
+      }
+    };
+
+    syncWorkspaceData();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, refreshBookings, refreshMissions]);
 
   const handleDriverDecision = async (
     driverId: string,
@@ -204,96 +286,109 @@ export const App: React.FC = () => {
   };
 
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          {/* Espace Public */}
-          <Route element={<PublicLayout />}>
-            <Route path="/" element={<HomePage featuredVehicles={vehicles} />} />
-            <Route path="/catalogue" element={<CatalogPage vehicles={vehicles} />} />
-            <Route
-              path="/vehicules/:slug"
-              element={<VehicleDetailPage vehicles={vehicles} />}
-            />
-            <Route path="/services" element={<ServicesPage />} />
-            <Route path="/service" element={<Navigate to="/services" replace />} />
-            <Route path="/contact" element={<ContactPage />} />
-          </Route>
-
-          {/* Authentification Multi-Rôles */}
-          <Route path="/connexion" element={<LoginPage />} />
-          <Route path="/inscription" element={<RegisterPage />} />
-
-          {/* Sas de validation chauffeur */}
+    <BrowserRouter>
+      <Routes>
+        {/* Espace Public */}
+        <Route element={<PublicLayout />}>
+          <Route path="/" element={<HomePage featuredVehicles={vehicles} />} />
+          <Route path="/catalogue" element={<CatalogPage vehicles={vehicles} />} />
           <Route
-            path="/statut-candidature"
+            path="/vehicules/:slug"
             element={
-              <ProtectedRoute allowedRoles={['DRIVER']} requireApprovedDriver={false}>
-                <DriverPendingPage />
-              </ProtectedRoute>
+              <VehicleDetailPage
+                vehicles={vehicles}
+                onBookingCreated={refreshBookings}
+              />
             }
           />
+          <Route path="/services" element={<ServicesPage />} />
+          <Route path="/service" element={<Navigate to="/services" replace />} />
+          <Route path="/contact" element={<ContactPage />} />
+        </Route>
 
-          {/* Espace Client */}
-          <Route
-            path="/client/*"
-            element={
-              <ProtectedRoute allowedRoles={['CLIENT']}>
-                <ClientWorkspace bookings={bookings} />
-              </ProtectedRoute>
-            }
-          />
+        {/* Authentification Multi-Rôles */}
+        <Route path="/connexion" element={<LoginPage />} />
+        <Route path="/inscription" element={<RegisterPage />} />
 
-          {/* Espace Chauffeur (Strictement réservé aux dossiers APPROVED) */}
-          <Route
-            path="/chauffeur/*"
-            element={
-              <ProtectedRoute allowedRoles={['DRIVER']} requireApprovedDriver={true}>
-                <DriverWorkspace
-                  missions={missions}
-                  onToggleAvailability={async (available) => {
-                    await apiRequest('/api/driver/availability', {
-                      method: 'PATCH',
-                      body: JSON.stringify({ available }),
-                    });
-                  }}
-                  onUpdateMissionStatus={async (missionId, status) => {
-                    await apiRequest(`/api/driver/missions/${missionId}`, {
-                      method: 'PATCH',
-                      body: JSON.stringify({ status }),
-                    });
-                    setMissions((prev) =>
-                      prev.map((m) => (m.id === missionId ? { ...m, status } : m))
-                    );
-                  }}
-                />
-              </ProtectedRoute>
-            }
-          />
+        {/* Sas de validation chauffeur */}
+        <Route
+          path="/statut-candidature"
+          element={
+            <ProtectedRoute allowedRoles={['DRIVER']} requireApprovedDriver={false}>
+              <DriverPendingPage />
+            </ProtectedRoute>
+          }
+        />
 
-          {/* Espace Administration */}
-          <Route
-            path="/admin/*"
-            element={
-              <ProtectedRoute allowedRoles={['ADMIN']}>
-                <AdminWorkspace
-                  vehicles={vehicles}
-                  bookings={bookings}
-                  driverApplications={driverApplications}
-                  onDriverDecision={handleDriverDecision}
-                  onCreateVehicle={handleCreateVehicle}
-                  onUpdateVehicle={handleUpdateVehicle}
-                  onDeleteVehicle={handleDeleteVehicle}
-                  onUpdateBooking={handleUpdateBooking}
-                />
-              </ProtectedRoute>
-            }
-          />
+        {/* Espace Client */}
+        <Route
+          path="/client/*"
+          element={
+            <ProtectedRoute allowedRoles={['CLIENT']}>
+              <ClientWorkspace bookings={bookings} />
+            </ProtectedRoute>
+          }
+        />
 
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+        {/* Espace Chauffeur (Strictement réservé aux dossiers APPROVED) */}
+        <Route
+          path="/chauffeur/*"
+          element={
+            <ProtectedRoute allowedRoles={['DRIVER']} requireApprovedDriver={true}>
+              <DriverWorkspace
+                missions={missions}
+                onToggleAvailability={async (available) => {
+                  await apiRequest('/api/driver/availability', {
+                    method: 'PATCH',
+                    body: JSON.stringify({ available }),
+                  });
+                }}
+                onUpdateMissionStatus={async (missionId, status) => {
+                  await apiRequest(`/api/driver/missions/${missionId}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ status }),
+                  });
+                  setMissions((prev) =>
+                    prev.map((m) => (m.id === missionId ? { ...m, status } : m))
+                  );
+                }}
+              />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Espace Administration */}
+        <Route
+          path="/admin/*"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <AdminWorkspace
+                vehicles={vehicles}
+                bookings={bookings}
+                driverApplications={driverApplications}
+                onDriverDecision={handleDriverDecision}
+                onCreateVehicle={handleCreateVehicle}
+                onUpdateVehicle={handleUpdateVehicle}
+                onDeleteVehicle={handleDeleteVehicle}
+                onUpdateBooking={handleUpdateBooking}
+              />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  );
+};
+
+export const App: React.FC = () => {
+  return (
+    <ThemeProvider>
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
+    </ThemeProvider>
   );
 };
 

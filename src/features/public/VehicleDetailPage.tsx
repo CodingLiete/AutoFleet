@@ -1,9 +1,22 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button, InputField, StatusIndicator } from '../../design-system/primitives';
 import { useAuth } from '../auth/AuthContext';
 import { apiRequest } from '../../services/apiClient';
-import { VehicleItem } from './CatalogPage';
+
+export interface VehicleItem {
+  id: string;
+  slug: string;
+  name: string;
+  category: string;
+  transmission: string;
+  seats: number;
+  fuel: string;
+  dailyRate: number;
+  imageUrl: string;
+  available: boolean;
+  driverIncludedOption: boolean;
+}
 
 export interface DetailedVehicle extends VehicleItem {
   plateNumber: string;
@@ -14,9 +27,17 @@ export interface DetailedVehicle extends VehicleItem {
   features: string[];
 }
 
+interface ApprovedDriverOption {
+  id: string;
+  fullName: string;
+  phone: string;
+  specialty: string;
+  available: boolean;
+}
+
 export const VehicleDetailPage: React.FC<{
   vehicles: DetailedVehicle[];
-  onBookingCreated?: () => void;
+  onBookingCreated?: () => Promise<void> | void;
 }> = ({ vehicles, onBookingCreated }) => {
   const { slug } = useParams<{ slug: string }>();
   const { user } = useAuth();
@@ -24,12 +45,53 @@ export const VehicleDetailPage: React.FC<{
 
   const vehicle = vehicles.find((v) => v.slug === slug);
 
+  const isDriverMandatory = Boolean(
+    vehicle && vehicle.driverIncludedOption && vehicle.driverDailySupplement === 0
+  );
+
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [withDriver, setWithDriver] = useState(false);
   const [pickupLocation, setPickupLocation] = useState('Agence Centrale Yaoundé');
+
+  // Chauffeurs enregistrés & validés
+  const [drivers, setDrivers] = useState<ApprovedDriverOption[]>([]);
+  const [loadingDrivers, setLoadingDrivers] = useState(false);
+  const [selectedDriverId, setSelectedDriverId] = useState<string>('');
+  const [clientMessage, setClientMessage] = useState<string>('');
+
   const [submitting, setSubmitting] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
+
+  const effectiveWithDriver = isDriverMandatory || withDriver;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchDrivers = async () => {
+      if (!effectiveWithDriver) return;
+      setLoadingDrivers(true);
+      try {
+        const list = await apiRequest<ApprovedDriverOption[]>('/api/drivers/available');
+        if (!cancelled && Array.isArray(list)) {
+          setDrivers(list);
+          if (!selectedDriverId && list.length > 0) {
+            const firstAvailable = list.find((d) => d.available) ?? list[0];
+            setSelectedDriverId(firstAvailable.id);
+          }
+        }
+      } catch {
+        if (!cancelled) setDrivers([]);
+      } finally {
+        if (!cancelled) setLoadingDrivers(false);
+      }
+    };
+
+    fetchDrivers();
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveWithDriver, selectedDriverId]);
 
   const daysCount = useMemo(() => {
     if (!startDate || !endDate) return 1;
@@ -44,7 +106,7 @@ export const VehicleDetailPage: React.FC<{
       <main className="max-w-3xl mx-auto px-4 py-16 text-center">
         <h1 className="text-lg font-semibold text-[#09090B]">Véhicule introuvable</h1>
         <p className="mt-1 text-sm text-[#52525B]">
-          Ce véhicule n'est plus disponible dans notre catalogue public.
+          Ce véhicule n&apos;est plus disponible dans notre catalogue public.
         </p>
         <Link to="/catalogue" className="inline-block mt-4">
           <Button variant="secondary">Retour au catalogue</Button>
@@ -54,8 +116,9 @@ export const VehicleDetailPage: React.FC<{
   }
 
   const baseCost = vehicle.dailyRate * daysCount;
-  const driverCost = withDriver ? vehicle.driverDailySupplement * daysCount : 0;
+  const driverCost = effectiveWithDriver ? vehicle.driverDailySupplement * daysCount : 0;
   const totalEstimate = baseCost + driverCost;
+  const chosenDriver = drivers.find((d) => d.id === selectedDriverId);
 
   const handleReserve = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,19 +139,29 @@ export const VehicleDetailPage: React.FC<{
       return;
     }
 
+    if (effectiveWithDriver && drivers.length > 0 && !selectedDriverId) {
+      setFeedbackError('Veuillez sélectionner un chauffeur dans la liste.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       await apiRequest('/api/bookings', {
         method: 'POST',
         body: JSON.stringify({
           vehicleId: vehicle.id,
+          vehicleName: vehicle.name,
+          vehicleImage: vehicle.imageUrl,
           startDate,
           endDate,
-          withDriver,
+          withDriver: effectiveWithDriver,
+          assignedDriverId: effectiveWithDriver ? selectedDriverId || null : null,
+          clientMessage: effectiveWithDriver ? clientMessage.trim() : '',
           pickupLocation,
+          totalAmount: totalEstimate,
         }),
       });
-      onBookingCreated?.();
+      await onBookingCreated?.();
       navigate('/client/reservations');
     } catch (err) {
       setFeedbackError(err instanceof Error ? err.message : 'Impossible de créer la réservation.');
@@ -127,14 +200,14 @@ export const VehicleDetailPage: React.FC<{
             </div>
             <StatusIndicator
               tone={vehicle.available ? 'success' : 'neutral'}
-              label={vehicle.available ? 'Disponible' : 'Actuellement loué'}
+              label={vehicle.available ? 'Confirmation immédiate' : 'Actuellement loué'}
             />
           </div>
 
           {/* Bloc unique des caractéristiques techniques */}
           <section aria-labelledby="specs-heading">
             <h2 id="specs-heading" className="text-sm font-semibold text-[#09090B] mb-4">
-              Fiche technique & dotation
+              Fiche technique &amp; dotation
             </h2>
             <dl className="grid grid-cols-2 sm:grid-cols-3 gap-y-4 gap-x-6 py-4 border-y border-[#E4E4E7] text-xs">
               <div>
@@ -164,7 +237,11 @@ export const VehicleDetailPage: React.FC<{
               <div>
                 <dt className="text-[#71717A]">Service chauffeur</dt>
                 <dd className="mt-0.5 font-medium text-[#09090B]">
-                  {vehicle.driverIncludedOption ? 'Disponible en option' : 'Conduite libre'}
+                  {isDriverMandatory
+                    ? 'Inclus d’office'
+                    : vehicle.driverIncludedOption
+                    ? 'Disponible en option'
+                    : 'Conduite libre'}
                 </dd>
               </div>
             </dl>
@@ -225,22 +302,79 @@ export const VehicleDetailPage: React.FC<{
             />
 
             {vehicle.driverIncludedOption && (
-              <label className="flex items-center justify-between p-3 border border-[#E4E4E7] rounded-[6px] cursor-pointer">
-                <div>
-                  <span className="block text-xs font-medium text-[#09090B]">
-                    Ajouter un chauffeur dédié
-                  </span>
-                  <span className="text-[11px] text-[#71717A] tabular-nums">
-                    +{vehicle.driverDailySupplement.toLocaleString('fr-FR')} FCFA / jour
-                  </span>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={withDriver}
-                  onChange={(e) => setWithDriver(e.target.checked)}
-                  className="h-4 w-4 rounded border-[#D4D4D8]"
-                />
-              </label>
+              <div className="space-y-3">
+                <label className="flex items-center justify-between p-3 border border-[#E4E4E7] rounded-[6px] cursor-pointer">
+                  <div>
+                    <span className="block text-xs font-medium text-[#09090B]">
+                      {isDriverMandatory ? 'Chauffeur dédié inclus' : 'Ajouter un chauffeur dédié'}
+                    </span>
+                    <span className="text-[11px] text-[#71717A] tabular-nums">
+                      {isDriverMandatory
+                        ? 'Inclus dans le tarif journalier'
+                        : `+${vehicle.driverDailySupplement.toLocaleString('fr-FR')} FCFA / jour`}
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={effectiveWithDriver}
+                    disabled={isDriverMandatory}
+                    onChange={(e) => setWithDriver(e.target.checked)}
+                    className="h-4 w-4 rounded border-[#D4D4D8] accent-[#0F4C81]"
+                  />
+                </label>
+
+                {effectiveWithDriver && (
+                  <div className="p-3.5 bg-[#FAFAFA] border border-[#E4E4E7] rounded-[6px] space-y-3">
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs font-medium text-[#09090B]">
+                        Choisir votre chauffeur agréé
+                      </label>
+                      {loadingDrivers ? (
+                        <p className="text-xs text-[#71717A]">
+                          Chargement des chauffeurs disponibles...
+                        </p>
+                      ) : drivers.length === 0 ? (
+                        <p className="text-xs text-[#52525B]">
+                          Aucun chauffeur approuvé pour le moment — un chauffeur sera affecté automatiquement dès validation de son dossier.
+                        </p>
+                      ) : (
+                        <select
+                          value={selectedDriverId}
+                          onChange={(e) => setSelectedDriverId(e.target.value)}
+                          className="h-9 px-3 text-xs bg-white border border-[#E4E4E7] rounded-[6px] text-[#09090B] focus:outline-none focus:border-[#09090B]"
+                        >
+                          {drivers.map((driver) => (
+                            <option key={driver.id} value={driver.id}>
+                              {driver.fullName} — {driver.specialty}{' '}
+                              {driver.available ? '(Disponible)' : '(En course)'}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </div>
+
+                    {chosenDriver && (
+                      <p className="text-[11px] text-[#52525B]">
+                        Contact direct :{' '}
+                        <strong className="text-[#09090B]">{chosenDriver.phone || 'Via messagerie AutoFleet'}</strong> · Notification immédiate à la réservation.
+                      </p>
+                    )}
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs font-medium text-[#09090B]">
+                        Message au chauffeur (optionnel)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={clientMessage}
+                        onChange={(e) => setClientMessage(e.target.value)}
+                        placeholder="Ex : Arrivée vol Air France 21h15, pancarte à mon nom..."
+                        className="p-2.5 text-xs bg-white border border-[#E4E4E7] rounded-[6px] text-[#09090B] focus:outline-none focus:border-[#09090B]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
 
             {/* Décompte chiffré */}
@@ -251,10 +385,14 @@ export const VehicleDetailPage: React.FC<{
                 </span>
                 <span>{baseCost.toLocaleString('fr-FR')} FCFA</span>
               </div>
-              {withDriver && (
+              {effectiveWithDriver && (
                 <div className="flex justify-between text-[#52525B]">
-                  <span>Prestation chauffeur</span>
-                  <span>{driverCost.toLocaleString('fr-FR')} FCFA</span>
+                  <span>
+                    Prestation chauffeur{chosenDriver ? ` (${chosenDriver.fullName})` : ''}
+                  </span>
+                  <span>
+                    {isDriverMandatory ? 'Inclus' : `${driverCost.toLocaleString('fr-FR')} FCFA`}
+                  </span>
                 </div>
               )}
               <div className="pt-2 border-t border-[#E4E4E7] flex justify-between text-sm font-semibold text-[#09090B]">
@@ -269,7 +407,9 @@ export const VehicleDetailPage: React.FC<{
               isLoading={submitting}
               className="w-full"
             >
-              {vehicle.available ? 'Confirmer la réservation' : 'Indisponible actuellement'}
+              {vehicle.available
+                ? 'Réserver maintenant (Confirmation immédiate)'
+                : 'Indisponible actuellement'}
             </Button>
           </form>
         </aside>
